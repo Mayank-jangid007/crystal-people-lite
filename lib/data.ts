@@ -58,6 +58,7 @@ export function seedReviews(): Review[] {
 }
 
 export const avg = (r: Review) => (r.output_quality + r.attendance + r.teamwork) / 3;
-export const CURRENT_MONTH = "2026-12";
+// Current month as YYYY-MM, so the review form rolls over by itself.
+export const CURRENT_MONTH = new Date().toISOString().slice(0, 7);
 export const monthLabel = (m: string) =>
   new Date(m + "-02T00:00:00").toLocaleDateString("en-IN", { month: "short", year: "numeric" });

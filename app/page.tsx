@@ -71,11 +71,18 @@ function useInsight() {
   const [busy, setBusy] = useState(false);
   async function run(name: string, draft: InsightDraft, history: Review[]) {
     setBusy(true); setInsight(null);
-    const res = await fetch("/api/ai-insight", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, draft, history: history.map((r) => ({ month: r.month, avg: +avg(r).toFixed(2), comment: r.comment })) }),
-    });
-    setInsight(await res.json()); setBusy(false);
+    try {
+      const res = await fetch("/api/ai-insight", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, draft, history: history.map((r) => ({ month: r.month, avg: +avg(r).toFixed(2), comment: r.comment })) }),
+      });
+      if (!res.ok) throw new Error("AI request failed");
+      setInsight(await res.json());
+    } catch {
+      // Show a clear message instead of leaving the button stuck on Thinking.
+      setInsight({ source: "fallback", summary: "AI coach could not be reached. Please try again.",
+        risk: "", focus: "", rewrite: draft.comment });
+    } finally { setBusy(false); }
   }
   return { insight, busy, run, setInsight };
 }
@@ -95,7 +102,14 @@ function Manager({ reviews, persist }: { reviews: Review[]; persist: (r: Review[
   const [q, setQ] = useState(""); const [dept, setDept] = useState("All");
   const [scores, setScores] = useState({ output_quality: 4, attendance: 4, teamwork: 4 });
   const [comment, setComment] = useState(""); const [msg, setMsg] = useState("");
-  const { insight, busy, run } = useInsight();
+  const { insight, busy, run, setInsight } = useInsight();
+
+  // Switching employee clears the draft, so one person's comment
+  // can never be saved under another person's name.
+  function selectEmployee(id: string) {
+    setSel(id); setScores({ output_quality: 4, attendance: 4, teamwork: 4 });
+    setComment(""); setMsg(""); setInsight(null);
+  }
 
   const emp = EMPLOYEES.find((e) => e.id === sel)!;
   const history = reviews.filter((r) => r.employee_id === sel).sort((a, b) => a.month.localeCompare(b.month));
@@ -139,7 +153,7 @@ function Manager({ reviews, persist }: { reviews: Review[]; persist: (r: Review[
         <tbody>{list.map((e) => {
           const h = reviews.filter((r) => r.employee_id === e.id).sort((a, b) => a.month.localeCompare(b.month));
           const last = h[h.length - 1];
-          return <tr key={e.id} className={`click ${sel === e.id ? "sel" : ""}`} onClick={() => setSel(e.id)}>
+          return <tr key={e.id} className={`click ${sel === e.id ? "sel" : ""}`} onClick={() => selectEmployee(e.id)}>
             <td>{e.name}<div className="lbl">{e.title}</div></td><td>{e.dept}</td>
             <td>{last ? `${avg(last).toFixed(1)}/5` : "—"}</td>
             <td>{doneThisMonth.has(e.id) ? <span className="pill ok">Done</span> : <span className="pill warn">Pending</span>}</td></tr>;
